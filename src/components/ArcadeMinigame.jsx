@@ -535,7 +535,7 @@ export default function ArcadeMinigame({
             ref={canvasRef}
             onPointerMove={handleCanvasPointerMove}
             onPointerDown={handleCanvasPointerMove}
-            className="w-full h-[420px] block cursor-ew-resize touch-none"
+            className={`w-full h-[420px] block cursor-ew-resize ${gameState === 'playing' ? 'touch-none' : 'touch-pan-y'}`}
           />
         </div>
 
