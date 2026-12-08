@@ -114,6 +114,7 @@ portfolio-website/
 │   │   ├── PreloaderWordmark.jsx # Kinetic preloader and hero wordmark animation
 │   │   ├── ProjectModal.jsx      # Modal dialog for project deep-dives and architecture details
 │   │   ├── ProjectsSection.jsx   # Selected works showcase with category filtering and case studies
+│   │   ├── ScrollProgress.jsx    # Scroll-progress indicator bar with hover/drag section chip
 │   │   ├── ScrubText.jsx         # Memoized word-by-word scroll scrub text
 │   │   ├── ServicesSection.jsx   # Interactive services list with expandable details and hover fills
 │   │   └── StackMarquee.jsx      # Multi-row infinite scrolling tech stack marquee and layer filter
@@ -136,9 +137,108 @@ portfolio-website/
 
 ## 🏗️ Architecture
 
-- **App Shell (`src/App.jsx`):** Coordinates global layout, hero parallax/WebGL (`HeroWebGL.jsx`), kinetic preloader sequence (`PreloaderWordmark.jsx`), and shared state (active navigation driven by scroll-spy and nav clicks, toast notifications, project modal selection, and contact modal visibility).
-- **Component Sections (`src/components/`):** Self-contained section components (`Navbar`, `AboutSection`, `EducationSection`, `StackMarquee`, `ServicesSection`, `ProjectsSection`, `ProjectModal`, `ArcadeMinigame`, `ContactSection`, `ScrubText`) wrapped in an `ErrorBoundary`.
-- **Configuration & Content (`src/config/portfolio.config.ts`):** Central data store for bio, social links, project case studies, services, education, and stack categories.
+The application mounts inside a top-level `ErrorBoundary`, flows centralized data down from `portfolio.config.ts` through `App.jsx`, and composes self-contained UI, WebGL/Canvas, and modal components:
+
+```mermaid
+flowchart LR
+  node_visitor(("Visitor"))
+
+  subgraph group_data["Portfolio Data"]
+    node_config["Portfolio Config<br/>portfolio.config.ts"]
+  end
+
+  subgraph group_shell["Application Shell"]
+    direction TB
+    node_mount["React Mount<br/>main.jsx"]
+    node_boundary["Error Boundary<br/>ErrorBoundary.jsx"]
+    node_app["App Shell<br/>App.jsx"]
+    node_scroll["Scroll Animations<br/>scrollAnimations.js"]
+  end
+
+  subgraph group_chrome["Hero & Navigation"]
+    direction TB
+    node_preloader["Kinetic Preloader<br/>PreloaderWordmark.jsx"]
+    node_hero["WebGL Hero<br/>HeroWebGL.jsx"]
+    node_navbar["Navigation<br/>Navbar.jsx"]
+    node_progress["Scroll Progress<br/>ScrollProgress.jsx"]
+  end
+
+  subgraph group_about["About & Capabilities"]
+    direction TB
+    node_about["About Section<br/>AboutSection.jsx"]
+    node_scrub["Scrub Text<br/>ScrubText.jsx"]
+    node_education["Education Timeline<br/>EducationSection.jsx"]
+    node_stack["Skills Marquee<br/>StackMarquee.jsx"]
+    node_services["Services Section<br/>ServicesSection.jsx"]
+  end
+
+  subgraph group_interactive["Works, Game & Contact"]
+    direction TB
+    node_projects["Selected Works<br/>ProjectsSection.jsx"]
+    node_projectmodal["Project Details Modal<br/>ProjectModal.jsx"]
+    node_arcade["Arcade Game<br/>ArcadeMinigame.jsx"]
+    node_contact["Contact & Brief Modal<br/>ContactSection.jsx"]
+    node_formspree["Formspree API"]
+  end
+
+  node_visitor -->|"opens site"| node_mount
+  node_mount -->|"wraps in"| node_boundary
+  node_boundary -->|"renders"| node_app
+  node_config -->|"PORTFOLIO_CONFIG"| node_app
+  node_app -->|"initializes GSAP"| node_scroll
+
+  node_app -->|"coordinates"| node_preloader
+  node_app -->|"coordinates"| node_hero
+  node_app -->|"scroll-spy"| node_navbar
+  node_navbar -->|"renders"| node_progress
+
+  node_app -->|"config & toast"| node_about
+  node_about --> node_scrub
+  node_about --> node_education
+  node_about --> node_stack
+  node_app -->|"config"| node_services
+
+  node_app -->|"filteredProjects"| node_projects
+  node_projects -->|"opens"| node_projectmodal
+  node_app -->|"modal state"| node_arcade
+  node_app -->|"modal & toast"| node_contact
+  node_contact -->|"submits brief"| node_formspree
+
+  click node_mount "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/main.jsx"
+  click node_boundary "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/ErrorBoundary.jsx"
+  click node_app "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/App.jsx"
+  click node_scroll "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/animations/scrollAnimations.js"
+  click node_hero "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/HeroWebGL.jsx"
+  click node_preloader "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/PreloaderWordmark.jsx"
+  click node_navbar "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/Navbar.jsx"
+  click node_about "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/AboutSection.jsx"
+  click node_scrub "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/ScrubText.jsx"
+  click node_education "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/EducationSection.jsx"
+  click node_stack "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/StackMarquee.jsx"
+  click node_services "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/ServicesSection.jsx"
+  click node_projects "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/ProjectsSection.jsx"
+  click node_projectmodal "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/ProjectModal.jsx"
+  click node_arcade "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/ArcadeMinigame.jsx"
+  click node_contact "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/ContactSection.jsx"
+  click node_progress "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/components/ScrollProgress.jsx"
+  click node_config "https://github.com/ashmitsamanta/portfolio-website/blob/main/src/config/portfolio.config.ts"
+
+  classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
+  classDef toneAmber fill:#fef3c7,stroke:#d97706,stroke-width:1.5px,color:#78350f
+  classDef toneMint fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+  classDef toneRose fill:#ffe4e6,stroke:#e11d48,stroke-width:1.5px,color:#881337
+  classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
+
+  class node_mount,node_boundary,node_app,node_scroll toneBlue
+  class node_hero,node_preloader,node_navbar,node_about,node_scrub,node_education,node_stack,node_services,node_projects toneAmber
+  class node_projectmodal,node_arcade,node_contact,node_progress toneMint
+  class node_config toneRose
+  class node_visitor,node_formspree toneIndigo
+```
+
+- **App Shell (`src/main.jsx`, `src/App.jsx`):** Mounts inside `ErrorBoundary`, coordinates global layout, hero parallax/WebGL (`HeroWebGL.jsx`), kinetic preloader sequence (`PreloaderWordmark.jsx`), and shared state (active navigation driven by scroll-spy and nav clicks, toast notifications, project modal selection, and contact modal visibility).
+- **Component Sections (`src/components/`):** Self-contained section and interactive components (`Navbar` with `ScrollProgress`, `AboutSection` with `ScrubText`/`EducationSection`/`StackMarquee`, `ServicesSection`, `ProjectsSection` with `ProjectModal`, `ArcadeMinigame`, and `ContactSection`).
+- **Configuration & Content (`src/config/portfolio.config.ts`):** Central data store passed from `App.jsx` (and imported as default prop fallbacks) for bio, social links, project case studies, services, education, arcade words, and stack categories.
 - **Scroll Animations (`src/animations/scrollAnimations.js`):** Scoped GSAP ScrollTrigger timelines and scrub effects initialized by the app shell.
 
 ---
