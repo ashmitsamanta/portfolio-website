@@ -32,7 +32,6 @@ export default function Navbar({
   scrollToSection,
   heroControlsVisible = true
 }) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
   // Track scroll position for navbar transparency transition
@@ -49,7 +48,6 @@ export default function Navbar({
     if (scrollToSection) {
       scrollToSection(id);
     }
-    setMobileMenuOpen(false);
   };
 
   // Fixed Top Navigation Bar (Transparent at top, smooth backdrop when scrolled)
@@ -63,7 +61,7 @@ export default function Navbar({
           transition: 'transform 600ms cubic-bezier(0.16, 1, 0.3, 1), opacity 600ms cubic-bezier(0.16, 1, 0.3, 1), background-color 300ms ease, border-color 300ms ease, backdrop-filter 300ms ease'
         }}
         className={`fixed top-0 left-0 w-full z-40 ${
-          scrolled || mobileMenuOpen
+          scrolled
             ? 'bg-black/70 backdrop-blur-xl border-b border-white/10'
             : 'bg-transparent border-b border-transparent'
         }`}
@@ -97,32 +95,7 @@ export default function Navbar({
               );
             })}
           </nav>
-
-          {false && (
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((o) => !o)}
-              className="lg:hidden px-3 py-1.5 rounded-full border border-white/15 font-mono text-xs uppercase"
-            >
-              {mobileMenuOpen ? 'Close' : 'Menu'}
-            </button>
-          )}
         </div>
-
-        {false && mobileMenuOpen && (
-          <div className="lg:hidden bg-[#0A0A0A] border-b border-white/10 px-4 py-3 flex flex-wrap gap-2">
-            {MOBILE_NAV_ITEMS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavClick(item.id)}
-                className="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 font-mono text-xs uppercase text-neutral-200"
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        )}
         <ScrollProgress />
       </header>
 
