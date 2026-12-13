@@ -438,10 +438,35 @@ export const StaggeredMenu = ({
   // Background scroll lock (StrictMode safe, preserves prior overflow e.g. preloader)
   useEffect(() => {
     if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    let restoreOverflow = document.body.style.overflow;
+    let syncing = false;
+
+    const applyLock = () => {
+      syncing = true;
+      document.body.style.overflow = 'hidden';
+      syncing = false;
+    };
+
+    applyLock();
+
+    const observer =
+      typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(() => {
+            if (syncing) return;
+            const current = document.body.style.overflow;
+            if (current !== 'hidden') {
+              // e.g. PreloaderWordmark finished and cleared its own overflow lock while menu is open
+              restoreOverflow = current;
+              applyLock();
+            }
+          })
+        : null;
+
+    observer?.observe(document.body, { attributes: true, attributeFilter: ['style'] });
+
     return () => {
-      document.body.style.overflow = prevOverflow;
+      observer?.disconnect();
+      document.body.style.overflow = restoreOverflow;
     };
   }, [open]);
 
@@ -637,12 +662,12 @@ export const StaggeredMenu = ({
             >
               <span
                 ref={textWrapRef}
-                className="sm-toggle-textWrap relative inline-block h-[1em] overflow-hidden whitespace-nowrap w-[var(--sm-toggle-width,auto)] min-w-[var(--sm-toggle-width,auto)]"
+                className="sm-toggle-textWrap relative inline-block h-4 overflow-hidden whitespace-nowrap w-[var(--sm-toggle-width,auto)] min-w-[var(--sm-toggle-width,auto)]"
                 aria-hidden="true"
               >
-                <span ref={textInnerRef} className="sm-toggle-textInner flex flex-col leading-none">
+                <span ref={textInnerRef} className="sm-toggle-textInner flex flex-col leading-4">
                   {textLines.map((l, i) => (
-                    <span className="sm-toggle-line block h-[1em] leading-none uppercase" key={i}>
+                    <span className="sm-toggle-line block h-4 leading-4 uppercase" key={i}>
                       {l}
                     </span>
                   ))}
@@ -754,9 +779,9 @@ export const StaggeredMenu = ({
 
       <style>{`
 .sm-scope .sm-toggle:focus-visible { outline: 2px solid rgba(242, 239, 233, 0.7); outline-offset: 4px; }
-.sm-scope .staggered-menu-panel { width: min(85vw, 440px); overscroll-behavior: contain; }
+.sm-scope .staggered-menu-panel { width: min(88vw, 520px); overscroll-behavior: contain; }
 .sm-scope [data-position='left'] .staggered-menu-panel { right: auto; left: 0; }
-.sm-scope .sm-prelayers { width: min(85vw, 440px); }
+.sm-scope .sm-prelayers { width: min(88vw, 520px); }
 .sm-scope [data-position='left'] .sm-prelayers { right: auto; left: 0; }
 .sm-scope .sm-socials-list .sm-socials-link { opacity: 1; transition: opacity 0.3s ease, color 0.3s ease; }
 .sm-scope .sm-socials-list:hover .sm-socials-link:not(:hover) { opacity: 0.35; }
