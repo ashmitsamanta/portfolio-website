@@ -1,5 +1,7 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
+
+const DESKTOP_MIN_WIDTH = 1024;
 
 export const StaggeredMenu = ({
   position = 'right',
@@ -35,18 +37,31 @@ export const StaggeredMenu = ({
 
   const textInnerRef = useRef(null);
   const textWrapRef = useRef(null);
-  const [textLines, setTextLines] = useState(['Menu', 'Close']);
+  const [textLines, setTextLines] = useState(['Menu']);
 
   const openTlRef = useRef(null);
   const closeTweenRef = useRef(null);
   const spinTweenRef = useRef(null);
   const textCycleAnimRef = useRef(null);
+  const textPendingAnimRef = useRef(null);
   const colorTweenRef = useRef(null);
+  const itemEntranceTweenRef = useRef(null);
 
   const toggleBtnRef = useRef(null);
-  const busyRef = useRef(false);
 
-  const itemEntranceTweenRef = useRef(null);
+  const getPrefersReducedMotion = useCallback(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }, []);
+
+  const killMenuTweens = useCallback(() => {
+    openTlRef.current?.kill();
+    openTlRef.current = null;
+    closeTweenRef.current?.kill();
+    closeTweenRef.current = null;
+    itemEntranceTweenRef.current?.kill();
+    itemEntranceTweenRef.current = null;
+  }, []);
 
   useLayoutEffect(() => {
     const ctx = gsap.context(() => {
@@ -67,10 +82,18 @@ export const StaggeredMenu = ({
       preLayerElsRef.current = preLayers;
 
       const offscreen = position === 'left' ? -100 : 100;
-      gsap.set([panel, ...preLayers], { xPercent: offscreen, opacity: 1 });
-      if (preContainer) {
-        gsap.set(preContainer, { xPercent: 0, opacity: 1 });
+      const reduced = getPrefersReducedMotion();
+
+      if (reduced) {
+        gsap.set(panel, { xPercent: 0, opacity: 0, visibility: 'hidden' });
+        gsap.set(preLayers, { xPercent: 0, opacity: 0, visibility: 'hidden' });
+      } else {
+        gsap.set([panel, ...preLayers], { xPercent: offscreen, opacity: 1, visibility: 'hidden' });
       }
+      if (preContainer) {
+        gsap.set(preContainer, { xPercent: 0, opacity: 1, visibility: 'hidden' });
+      }
+      panel.inert = true;
 
       gsap.set(plusH, { transformOrigin: '50% 50%', rotate: 0 });
       gsap.set(plusV, { transformOrigin: '50% 50%', rotate: 90 });
@@ -80,20 +103,31 @@ export const StaggeredMenu = ({
 
       if (toggleBtnRef.current) gsap.set(toggleBtnRef.current, { color: menuButtonColor });
     });
-    return () => ctx.revert();
-  }, [menuButtonColor, position]);
+
+    return () => {
+      ctx.revert();
+      killMenuTweens();
+      spinTweenRef.current?.kill();
+      textCycleAnimRef.current?.kill();
+      colorTweenRef.current?.kill();
+    };
+  }, [menuButtonColor, position, getPrefersReducedMotion, killMenuTweens]);
+
+  // Keep panel `inert` synced with `open` state immediately
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (panel) {
+      panel.inert = !open;
+    }
+  }, [open]);
 
   const buildOpenTimeline = useCallback(() => {
     const panel = panelRef.current;
     const layers = preLayerElsRef.current;
+    const preContainer = preLayersRef.current;
     if (!panel) return null;
 
-    openTlRef.current?.kill();
-    if (closeTweenRef.current) {
-      closeTweenRef.current.kill();
-      closeTweenRef.current = null;
-    }
-    itemEntranceTweenRef.current?.kill();
+    killMenuTweens();
 
     const itemEls = Array.from(panel.querySelectorAll('.sm-panel-itemLabel'));
     const numberEls = Array.from(
@@ -102,9 +136,29 @@ export const StaggeredMenu = ({
     const socialTitle = panel.querySelector('.sm-socials-title');
     const socialLinks = Array.from(panel.querySelectorAll('.sm-socials-link'));
 
+    panel.inert = false;
+
+    if (getPrefersReducedMotion()) {
+      gsap.set(panel, { xPercent: 0, visibility: 'visible', opacity: 0 });
+      if (preContainer) gsap.set(preContainer, { visibility: 'hidden' });
+      if (layers.length) gsap.set(layers, { visibility: 'hidden', opacity: 0 });
+      if (itemEls.length) gsap.set(itemEls, { yPercent: 0, rotate: 0 });
+      if (numberEls.length) gsap.set(numberEls, { '--sm-num-opacity': 1 });
+      if (socialTitle) gsap.set(socialTitle, { opacity: 1 });
+      if (socialLinks.length) gsap.set(socialLinks, { y: 0, opacity: 1 });
+
+      const tl = gsap.timeline({ paused: true });
+      tl.to(panel, { opacity: 1, duration: 0.12, ease: 'none' });
+      openTlRef.current = tl;
+      return tl;
+    }
+
     const offscreen = position === 'left' ? -100 : 100;
-    const layerStates = layers.map(el => ({ el, start: offscreen }));
+    const layerStates = layers.map((el) => ({ el, start: offscreen }));
     const panelStart = offscreen;
+
+    gsap.set([panel, ...layers], { visibility: 'visible', opacity: 1 });
+    if (preContainer) gsap.set(preContainer, { visibility: 'visible' });
 
     if (itemEls.length) gsap.set(itemEls, { yPercent: 140, rotate: 10 });
     if (numberEls.length) gsap.set(numberEls, { '--sm-num-opacity': 0 });
@@ -171,34 +225,60 @@ export const StaggeredMenu = ({
 
     openTlRef.current = tl;
     return tl;
-  }, [position]);
+  }, [position, getPrefersReducedMotion, killMenuTweens]);
 
   const playOpen = useCallback(() => {
-    if (busyRef.current) return;
-    busyRef.current = true;
     const tl = buildOpenTimeline();
     if (tl) {
-      tl.eventCallback('onComplete', () => {
-        busyRef.current = false;
-      });
       tl.play(0);
-    } else {
-      busyRef.current = false;
     }
   }, [buildOpenTimeline]);
 
   const playClose = useCallback(() => {
-    openTlRef.current?.kill();
-    openTlRef.current = null;
-    itemEntranceTweenRef.current?.kill();
+    killMenuTweens();
 
     const panel = panelRef.current;
     const layers = preLayerElsRef.current;
+    const preContainer = preLayersRef.current;
     if (!panel) return;
 
-    const all = [...layers, panel];
-    closeTweenRef.current?.kill();
+    panel.inert = true;
 
+    const resetHiddenContent = () => {
+      const itemEls = Array.from(panel.querySelectorAll('.sm-panel-itemLabel'));
+      const numberEls = Array.from(
+        panel.querySelectorAll('.sm-panel-list[data-numbering] .sm-panel-item')
+      );
+      const socialTitle = panel.querySelector('.sm-socials-title');
+      const socialLinks = Array.from(panel.querySelectorAll('.sm-socials-link'));
+
+      gsap.set(panel, { visibility: 'hidden' });
+      gsap.set(layers, { visibility: 'hidden' });
+      if (preContainer) gsap.set(preContainer, { visibility: 'hidden' });
+
+      if (itemEls.length) gsap.set(itemEls, { yPercent: 140, rotate: 10 });
+      if (numberEls.length) gsap.set(numberEls, { '--sm-num-opacity': 0 });
+      if (socialTitle) gsap.set(socialTitle, { opacity: 0 });
+      if (socialLinks.length) gsap.set(socialLinks, { y: 25, opacity: 0 });
+    };
+
+    if (getPrefersReducedMotion()) {
+      gsap.set(layers, { opacity: 0, visibility: 'hidden' });
+      if (preContainer) gsap.set(preContainer, { visibility: 'hidden' });
+      closeTweenRef.current = gsap.to(panel, {
+        opacity: 0,
+        duration: 0.1,
+        ease: 'none',
+        overwrite: 'auto',
+        onComplete: () => {
+          gsap.set(panel, { xPercent: 0, opacity: 0 });
+          resetHiddenContent();
+        }
+      });
+      return;
+    }
+
+    const all = [...layers, panel];
     const offscreen = position === 'left' ? -100 : 100;
 
     closeTweenRef.current = gsap.to(all, {
@@ -206,24 +286,9 @@ export const StaggeredMenu = ({
       duration: 0.32,
       ease: 'power3.in',
       overwrite: 'auto',
-      onComplete: () => {
-        const itemEls = Array.from(panel.querySelectorAll('.sm-panel-itemLabel'));
-        if (itemEls.length) gsap.set(itemEls, { yPercent: 140, rotate: 10 });
-
-        const numberEls = Array.from(
-          panel.querySelectorAll('.sm-panel-list[data-numbering] .sm-panel-item')
-        );
-        if (numberEls.length) gsap.set(numberEls, { '--sm-num-opacity': 0 });
-
-        const socialTitle = panel.querySelector('.sm-socials-title');
-        const socialLinks = Array.from(panel.querySelectorAll('.sm-socials-link'));
-        if (socialTitle) gsap.set(socialTitle, { opacity: 0 });
-        if (socialLinks.length) gsap.set(socialLinks, { y: 25, opacity: 0 });
-
-        busyRef.current = false;
-      }
+      onComplete: resetHiddenContent
     });
-  }, [position]);
+  }, [position, getPrefersReducedMotion, killMenuTweens]);
 
   const animateIcon = useCallback((opening) => {
     const icon = iconRef.current;
@@ -232,6 +297,13 @@ export const StaggeredMenu = ({
     if (!icon || !h || !v) return;
 
     spinTweenRef.current?.kill();
+
+    if (getPrefersReducedMotion()) {
+      gsap.set(icon, { rotate: 0, transformOrigin: '50% 50%' });
+      gsap.set(h, { rotate: opening ? 45 : 0 });
+      gsap.set(v, { rotate: opening ? -45 : 90 });
+      return;
+    }
 
     if (opening) {
       gsap.set(icon, { rotate: 0, transformOrigin: '50% 50%' });
@@ -246,24 +318,25 @@ export const StaggeredMenu = ({
         .to(v, { rotate: 90, duration: 0.35 }, 0)
         .to(icon, { rotate: 0, duration: 0.001 }, 0);
     }
-  }, []);
+  }, [getPrefersReducedMotion]);
 
   const animateColor = useCallback(
     (opening) => {
       const btn = toggleBtnRef.current;
       if (!btn) return;
       colorTweenRef.current?.kill();
-      if (changeMenuColorOnOpen) {
+      if (changeMenuColorOnOpen && !getPrefersReducedMotion()) {
         const targetColor = opening ? openMenuButtonColor : menuButtonColor;
         colorTweenRef.current = gsap.to(btn, { color: targetColor, delay: 0.18, duration: 0.3, ease: 'power2.out' });
       } else {
-        gsap.set(btn, { color: menuButtonColor });
+        const targetColor = changeMenuColorOnOpen && opening ? openMenuButtonColor : menuButtonColor;
+        gsap.set(btn, { color: targetColor });
       }
     },
-    [openMenuButtonColor, menuButtonColor, changeMenuColorOnOpen]
+    [openMenuButtonColor, menuButtonColor, changeMenuColorOnOpen, getPrefersReducedMotion]
   );
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (toggleBtnRef.current) {
       if (changeMenuColorOnOpen) {
         const targetColor = openRef.current ? openMenuButtonColor : menuButtonColor;
@@ -274,14 +347,49 @@ export const StaggeredMenu = ({
     }
   }, [changeMenuColorOnOpen, menuButtonColor, openMenuButtonColor]);
 
+  // Run pending label cycle right after React renders new textLines
+  useLayoutEffect(() => {
+    const pending = textPendingAnimRef.current;
+    const inner = textInnerRef.current;
+    if (!pending || !inner) return;
+    textPendingAnimRef.current = null;
+
+    textCycleAnimRef.current?.kill();
+    const { targetLabel, lineCount } = pending;
+
+    if (lineCount <= 1 || getPrefersReducedMotion()) {
+      gsap.set(inner, { yPercent: 0 });
+      return;
+    }
+
+    gsap.set(inner, { yPercent: 0 });
+    const finalShift = ((lineCount - 1) / lineCount) * 100;
+    textCycleAnimRef.current = gsap.to(inner, {
+      yPercent: -finalShift,
+      duration: 0.5 + lineCount * 0.07,
+      ease: 'power4.out',
+      onComplete: () => {
+        setTextLines([targetLabel]);
+        gsap.set(inner, { yPercent: 0 });
+      }
+    });
+  }, [textLines, getPrefersReducedMotion]);
+
   const animateText = useCallback((opening) => {
     const inner = textInnerRef.current;
     if (!inner) return;
 
     textCycleAnimRef.current?.kill();
+    const targetLabel = opening ? 'Close' : 'Menu';
+
+    if (getPrefersReducedMotion()) {
+      textPendingAnimRef.current = null;
+      setTextLines([targetLabel]);
+      gsap.set(inner, { yPercent: 0 });
+      return;
+    }
 
     const currentLabel = opening ? 'Menu' : 'Close';
-    const targetLabel = opening ? 'Close' : 'Menu';
     const cycles = 3;
 
     const seq = [currentLabel];
@@ -293,18 +401,9 @@ export const StaggeredMenu = ({
     if (last !== targetLabel) seq.push(targetLabel);
     seq.push(targetLabel);
 
+    textPendingAnimRef.current = { targetLabel, lineCount: seq.length };
     setTextLines(seq);
-    gsap.set(inner, { yPercent: 0 });
-
-    const lineCount = seq.length;
-    const finalShift = ((lineCount - 1) / lineCount) * 100;
-
-    textCycleAnimRef.current = gsap.to(inner, {
-      yPercent: -finalShift,
-      duration: 0.5 + lineCount * 0.07,
-      ease: 'power4.out'
-    });
-  }, []);
+  }, [getPrefersReducedMotion]);
 
   const toggleMenu = useCallback(() => {
     const target = !openRef.current;
@@ -336,7 +435,81 @@ export const StaggeredMenu = ({
     }
   }, [playClose, animateIcon, animateColor, animateText, onMenuClose]);
 
-  React.useEffect(() => {
+  // Background scroll lock (StrictMode safe, preserves prior overflow e.g. preloader)
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
+
+  // Move focus to first focusable link on open; handle Escape and Tab/Shift+Tab trap
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+
+    const getFocusable = () =>
+      Array.from(
+        panel.querySelectorAll(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => !el.hasAttribute('disabled') && el.getAttribute('aria-hidden') !== 'true');
+
+    const rafId = requestAnimationFrame(() => {
+      const focusable = getFocusable();
+      if (focusable.length > 0) {
+        focusable[0].focus({ preventScroll: true });
+      }
+    });
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeMenu();
+        toggleBtnRef.current?.focus({ preventScroll: true });
+        return;
+      }
+
+      if (event.key === 'Tab') {
+        const focusable = getFocusable();
+        if (focusable.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+
+        if (!panel.contains(active)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus({ preventScroll: true });
+          return;
+        }
+
+        if (event.shiftKey) {
+          if (active === first) {
+            event.preventDefault();
+            last.focus({ preventScroll: true });
+          }
+        } else if (active === last) {
+          event.preventDefault();
+          first.focus({ preventScroll: true });
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open, closeMenu]);
+
+  // Click/tap away closes menu
+  useEffect(() => {
     if (!closeOnClickAway || !open) return;
 
     const handleClickOutside = (event) => {
@@ -350,11 +523,49 @@ export const StaggeredMenu = ({
       }
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handleClickOutside);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('pointerdown', handleClickOutside);
     };
   }, [closeOnClickAway, open, closeMenu]);
+
+  // Auto-close when viewport reaches desktop breakpoint or on hashchange
+  useEffect(() => {
+    if (!open) return;
+
+    const handleResize = () => {
+      if (window.innerWidth >= DESKTOP_MIN_WIDTH) {
+        closeMenu();
+      }
+    };
+
+    const handleHashChange = () => {
+      closeMenu();
+    };
+
+    const mql = window.matchMedia ? window.matchMedia(`(min-width: ${DESKTOP_MIN_WIDTH}px)`) : null;
+    const handleMediaChange = (e) => {
+      if (e.matches) closeMenu();
+    };
+
+    window.addEventListener('resize', handleResize, { passive: true });
+    window.addEventListener('hashchange', handleHashChange);
+    if (mql?.addEventListener) {
+      mql.addEventListener('change', handleMediaChange);
+    } else if (mql?.addListener) {
+      mql.addListener(handleMediaChange);
+    }
+
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('hashchange', handleHashChange);
+      if (mql?.removeEventListener) {
+        mql.removeEventListener('change', handleMediaChange);
+      } else if (mql?.removeListener) {
+        mql.removeListener(handleMediaChange);
+      }
+    };
+  }, [open, closeMenu]);
 
   return (
     <div
@@ -456,13 +667,20 @@ export const StaggeredMenu = ({
           </div>
         </header>
 
+        {open && closeOnClickAway && (
+          <div
+            aria-hidden="true"
+            className="fixed inset-0 bg-black/50 pointer-events-auto z-[1]"
+            onClick={closeMenu}
+          />
+        )}
+
         <aside
           id="staggered-menu-panel"
           ref={panelRef}
-          className={`staggered-menu-panel absolute top-0 right-0 h-full bg-[#0B0B0B] flex flex-col px-4 sm:px-8 pt-24 pb-8 overflow-y-auto z-10 backdrop-blur-[12px] ${
+          className={`staggered-menu-panel absolute top-0 right-0 h-full bg-[#0B0B0B] flex flex-col px-4 sm:px-8 pt-24 pb-8 overflow-y-auto overscroll-contain z-10 ${
             open ? 'pointer-events-auto' : 'pointer-events-none'
           }`}
-          style={{ WebkitBackdropFilter: 'blur(12px)' }}
           aria-hidden={!open}
         >
           <div className="sm-panel-inner flex-1 flex flex-col gap-5">
@@ -536,9 +754,9 @@ export const StaggeredMenu = ({
 
       <style>{`
 .sm-scope .sm-toggle:focus-visible { outline: 2px solid rgba(242, 239, 233, 0.7); outline-offset: 4px; }
-.sm-scope .staggered-menu-panel { width: clamp(260px, 38vw, 420px); }
+.sm-scope .staggered-menu-panel { width: min(85vw, 440px); overscroll-behavior: contain; }
 .sm-scope [data-position='left'] .staggered-menu-panel { right: auto; left: 0; }
-.sm-scope .sm-prelayers { width: clamp(260px, 38vw, 420px); }
+.sm-scope .sm-prelayers { width: min(85vw, 440px); }
 .sm-scope [data-position='left'] .sm-prelayers { right: auto; left: 0; }
 .sm-scope .sm-socials-list .sm-socials-link { opacity: 1; transition: opacity 0.3s ease, color 0.3s ease; }
 .sm-scope .sm-socials-list:hover .sm-socials-link:not(:hover) { opacity: 0.35; }
@@ -552,7 +770,7 @@ export const StaggeredMenu = ({
 .sm-scope .sm-panel-item:focus-visible { outline: 2px solid var(--sm-accent, #FF5C3D); outline-offset: 4px; border-radius: 4px; }
 .sm-scope .sm-panel-list[data-numbering] { counter-reset: smItem; }
 .sm-scope .sm-panel-list[data-numbering] .sm-panel-item::after { counter-increment: smItem; content: counter(smItem, decimal-leading-zero); position: absolute; top: 0.1em; right: 0.35em; font-size: clamp(12px, 3.5vw, 18px); font-weight: 400; color: var(--sm-accent, #FF5C3D); letter-spacing: 0; pointer-events: none; user-select: none; opacity: var(--sm-num-opacity, 0); }
-@media (max-width: 1024px) { .sm-scope .staggered-menu-panel { width: 100%; left: 0; right: 0; } .sm-scope .sm-prelayers { width: 100%; } }
+@media (max-width: 640px) { .sm-scope .staggered-menu-panel { width: 100%; left: 0; right: 0; } .sm-scope .sm-prelayers { width: 100%; } }
       `}</style>
     </div>
   );
