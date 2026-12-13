@@ -9,6 +9,10 @@ export const StaggeredMenu = ({
   displaySocials = true,
   displayItemNumbering = true,
   className,
+  brandName = 'ASHMIT SAMANTA',
+  activeId,
+  onSelect,
+  visible = true,
   menuButtonColor = '#F2EFE9',
   openMenuButtonColor = '#F2EFE9',
   changeMenuColorOnOpen = false,
@@ -387,21 +391,36 @@ export const StaggeredMenu = ({
         <header
           className="staggered-menu-header absolute top-0 left-0 w-full bg-transparent pointer-events-none z-20"
           aria-label="Main navigation header"
+          aria-hidden={!visible || undefined}
+          style={{
+            opacity: visible ? 1 : 0,
+            transform: visible ? 'translate3d(0, 0, 0)' : 'translate3d(0, -16px, 0)',
+            transition: 'transform 600ms cubic-bezier(0.16, 1, 0.3, 1), opacity 600ms cubic-bezier(0.16, 1, 0.3, 1)'
+          }}
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3 pointer-events-none">
             <a
               href="#home"
-              className="sm-logo pointer-events-auto font-black tracking-tight text-sm sm:text-base uppercase text-white hover:opacity-80 transition-opacity text-left whitespace-nowrap flex items-center shrink-0 select-none no-underline"
+              onClick={(e) => {
+                e.preventDefault();
+                if (!visible) return;
+                closeMenu();
+                onSelect?.('home');
+              }}
+              tabIndex={visible ? undefined : -1}
+              className={`sm-logo ${visible ? 'pointer-events-auto' : 'pointer-events-none'} font-black tracking-tight text-sm sm:text-base uppercase text-white hover:opacity-80 transition-opacity text-left whitespace-nowrap flex items-center shrink-0 select-none no-underline`}
             >
-              ASHMIT SAMANTA
+              {brandName}
             </a>
 
             <button
               ref={toggleBtnRef}
-              className="sm-toggle pointer-events-auto relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-transparent font-mono text-xs uppercase tracking-normal text-[#F2EFE9] cursor-pointer leading-4 overflow-visible"
+              className={`sm-toggle ${visible ? 'pointer-events-auto' : 'pointer-events-none'} relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-transparent font-mono text-xs uppercase tracking-normal text-[#F2EFE9] cursor-pointer leading-4 overflow-visible`}
               aria-label={open ? 'Close menu' : 'Open menu'}
               aria-expanded={open}
               aria-controls="staggered-menu-panel"
+              tabIndex={visible ? undefined : -1}
+              disabled={!visible}
               onClick={toggleMenu}
               type="button"
             >
@@ -453,20 +472,31 @@ export const StaggeredMenu = ({
               data-numbering={displayItemNumbering || undefined}
             >
               {items && items.length ? (
-                items.map((it, idx) => (
-                  <li className="sm-panel-itemWrap relative overflow-hidden leading-none" key={it.label + idx}>
-                    <a
-                      className="sm-panel-item relative text-[#F2EFE9] font-semibold text-[clamp(2.25rem,12vw,4rem)] cursor-pointer leading-none tracking-[-2px] uppercase transition-[background,color] duration-150 ease-linear inline-block no-underline pr-[1.4em]"
-                      href={it.link}
-                      aria-label={it.ariaLabel}
-                      data-index={idx + 1}
-                    >
-                      <span className="sm-panel-itemLabel inline-block [transform-origin:50%_100%] will-change-transform">
-                        {it.label}
-                      </span>
-                    </a>
-                  </li>
-                ))
+                items.map((it, idx) => {
+                  const isActive = activeId === it.id;
+                  return (
+                    <li className="sm-panel-itemWrap relative overflow-hidden leading-none" key={it.id || it.label + idx}>
+                      <a
+                        className={`sm-panel-item relative font-semibold text-[clamp(2.25rem,12vw,4rem)] cursor-pointer leading-none tracking-[-2px] uppercase transition-[background,color] duration-150 ease-linear inline-block no-underline pr-[1.4em] ${
+                          isActive ? 'is-active' : 'text-[#F2EFE9]'
+                        }`}
+                        href={it.link}
+                        aria-label={it.ariaLabel}
+                        aria-current={isActive ? 'location' : undefined}
+                        data-index={idx + 1}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          closeMenu();
+                          onSelect?.(it.id);
+                        }}
+                      >
+                        <span className="sm-panel-itemLabel inline-block [transform-origin:50%_100%] will-change-transform">
+                          {it.label}
+                        </span>
+                      </a>
+                    </li>
+                  );
+                })
               ) : (
                 <li className="sm-panel-itemWrap relative overflow-hidden leading-none" aria-hidden="true">
                   <span className="sm-panel-item relative text-[#F2EFE9] font-semibold text-[clamp(2.25rem,12vw,4rem)] cursor-pointer leading-none tracking-[-2px] uppercase transition-[background,color] duration-150 ease-linear inline-block no-underline pr-[1.4em]">
@@ -516,6 +546,7 @@ export const StaggeredMenu = ({
 .sm-scope .sm-socials-list .sm-socials-link:hover,
 .sm-scope .sm-socials-list .sm-socials-link:focus-visible { opacity: 1; color: var(--sm-accent, #FF5C3D); }
 .sm-scope .sm-socials-link:focus-visible { outline: 2px solid var(--sm-accent, #FF5C3D); outline-offset: 3px; }
+.sm-scope .sm-panel-item.is-active,
 .sm-scope .sm-panel-item:hover,
 .sm-scope .sm-panel-item:focus-visible { color: var(--sm-accent, #FF5C3D); }
 .sm-scope .sm-panel-item:focus-visible { outline: 2px solid var(--sm-accent, #FF5C3D); outline-offset: 4px; border-radius: 4px; }
